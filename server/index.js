@@ -1,0 +1,52 @@
+const express = require('express');
+const fs = require('node:fs');
+const path = require('node:path');
+const { runAutoBackupIfNeeded } = require('./services/backup');
+
+const materialsRoutes = require('./routes/materials');
+const productsRoutes = require('./routes/products');
+const salesRoutes = require('./routes/sales');
+const expensesRoutes = require('./routes/expenses');
+const reportsRoutes = require('./routes/reports');
+const backupRoutes = require('./routes/backup');
+
+const app = express();
+const PORT = process.env.PORT || 3001;
+
+app.use(express.json({ limit: '10mb' }));
+
+// Health check
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, service: 'JB Lanches API' });
+});
+
+// Modular API Routes
+app.use('/api', materialsRoutes);
+app.use('/api', productsRoutes);
+app.use('/api', salesRoutes);
+app.use('/api', expensesRoutes);
+app.use('/api', reportsRoutes);
+app.use('/api', backupRoutes);
+
+// Serve frontend in production
+const clientDist = path.join(__dirname, '..', 'client', 'dist');
+if (fs.existsSync(clientDist)) {
+  app.use(express.static(clientDist));
+  app.get('/{*splat}', (_req, res) => {
+    res.sendFile(path.join(clientDist, 'index.html'));
+  });
+}
+
+// Smart daily auto-backup on startup
+const autoBackup = runAutoBackupIfNeeded();
+if (autoBackup.created) {
+  console.log(`Backup automático diário criado: ${autoBackup.filename}`);
+}
+
+app.listen(PORT, () => {
+  console.log(`JB Lanches rodando em http://localhost:${PORT}`);
+  if (process.argv.includes('--open')) {
+    const { exec } = require('node:child_process');
+    exec(`start "" "http://localhost:${PORT}"`);
+  }
+});
