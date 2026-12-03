@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Pencil, Trash2, X, UtensilsCrossed } from 'lucide-react';
+import { Plus, Pencil, Trash2, X, UtensilsCrossed, Upload } from 'lucide-react';
 import { api, formatBRL } from '../utils';
 
 const PRODUCT_CATEGORIES = [
@@ -39,10 +39,12 @@ export default function ProductsTab() {
   const [form, setForm] = useState({
     name: '',
     category: 'Hambúrgueres',
+    image_url: '',
     active: true,
     prices: defaultPrices(),
     recipe: [],
   });
+  const [uploadingImg, setUploadingImg] = useState(false);
 
   async function loadAll() {
     const [prods, mats] = await Promise.all([api('/api/products'), api('/api/materials')]);
@@ -64,6 +66,7 @@ export default function ProductsTab() {
     setForm({
       name: '',
       category: 'Hambúrgueres',
+      image_url: '',
       active: true,
       prices,
       recipe: [],
@@ -84,6 +87,7 @@ export default function ProductsTab() {
     setForm({
       name: p.name,
       category: p.category,
+      image_url: p.image_url || '',
       active: Boolean(p.active),
       prices,
       recipe: p.recipe.map((r) => ({
@@ -92,6 +96,30 @@ export default function ProductsTab() {
       })),
     });
     setModalOpen(true);
+  }
+
+  async function handleImageUpload(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingImg(true);
+    try {
+      const reader = new FileReader();
+      const dataUrl = await new Promise((resolve, reject) => {
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const res = await api('/api/upload-image', {
+        method: 'POST',
+        body: JSON.stringify({ filename: file.name, dataUrl }),
+      });
+      setForm((prev) => ({ ...prev, image_url: res.url }));
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setUploadingImg(false);
+      e.target.value = '';
+    }
   }
 
   function updatePriceField(platId, field, value) {
@@ -148,6 +176,7 @@ export default function ProductsTab() {
       name: form.name,
       category: form.category,
       sale_price: pricesPayload.Presencial.sale_price,
+      image_url: form.image_url,
       active: form.active ? 1 : 0,
       prices: pricesPayload,
       recipe: form.recipe
@@ -288,7 +317,38 @@ export default function ProductsTab() {
                   return (
                     <tr key={p.id}>
                       <td>
-                        <strong>{p.name}</strong>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                          {p.image_url ? (
+                            <img
+                              src={p.image_url}
+                              alt={p.name}
+                              style={{
+                                width: 38,
+                                height: 38,
+                                borderRadius: 8,
+                                objectFit: 'cover',
+                                border: '1px solid var(--border)',
+                                flexShrink: 0,
+                              }}
+                            />
+                          ) : (
+                            <div
+                              style={{
+                                width: 38,
+                                height: 38,
+                                borderRadius: 8,
+                                background: 'var(--surface-alt)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                flexShrink: 0,
+                              }}
+                            >
+                              🍔
+                            </div>
+                          )}
+                          <strong>{p.name}</strong>
+                        </div>
                       </td>
                       <td>
                         <span className="badge badge-neutral">{p.category}</span>
@@ -391,6 +451,42 @@ export default function ProductsTab() {
                     </option>
                   ))}
                 </select>
+              </div>
+              <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                <label>Foto do Produto (aparece no Totem do PDV)</label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+                  {form.image_url && (
+                    <img
+                      src={form.image_url}
+                      alt="Prévia"
+                      style={{
+                        width: 54,
+                        height: 54,
+                        borderRadius: 10,
+                        objectFit: 'cover',
+                        border: '1px solid var(--border)',
+                      }}
+                    />
+                  )}
+                  <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer' }}>
+                    <Upload size={15} />
+                    {uploadingImg ? 'Enviando...' : 'Escolher Foto do PC / Celular'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      style={{ display: 'none' }}
+                      onChange={handleImageUpload}
+                      disabled={uploadingImg}
+                    />
+                  </label>
+                  <input
+                    className="input"
+                    style={{ flex: 1, minWidth: 180 }}
+                    placeholder="Ou cole o link da imagem..."
+                    value={form.image_url}
+                    onChange={(e) => setForm({ ...form, image_url: e.target.value })}
+                  />
+                </div>
               </div>
             </div>
 

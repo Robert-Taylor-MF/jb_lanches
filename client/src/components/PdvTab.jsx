@@ -5,6 +5,7 @@ import {
   Search,
   Download,
   RotateCcw,
+  ArrowLeft,
 } from 'lucide-react';
 import { api, formatBRL, getMonthRange } from '../utils';
 
@@ -16,15 +17,14 @@ const PLATFORMS = [
 ];
 
 const CATEGORY_META = {
-  Todas: { emoji: '✨', label: 'Todos' },
-  Combos: { emoji: '🍟', label: 'Combos' },
-  Hambúrgueres: { emoji: '🍔', label: 'Lanches' },
-  Petiscos: { emoji: '🍗', label: 'Petiscos' },
-  Bebidas: { emoji: '🥤', label: 'Bebidas' },
-  'Batata Frita': { emoji: '🍟', label: 'Batatas' },
-  Porções: { emoji: '🍽️', label: 'Porções' },
-  Salgadinhos: { emoji: '🥟', label: 'Salgados' },
-  Molhos: { emoji: '🥫', label: 'Molhos' },
+  Combos: { emoji: '🍟', label: 'Combos', image: '/menu/combo.jpg' },
+  Hambúrgueres: { emoji: '🍔', label: 'Lanches', image: '/menu/hamburguer.jpg' },
+  Petiscos: { emoji: '🍗', label: 'Petiscos', image: '/menu/petiscos.jpg' },
+  Bebidas: { emoji: '🥤', label: 'Bebidas', image: '/menu/bebidas.jpg' },
+  'Batata Frita': { emoji: '🍟', label: 'Batatas', image: '/menu/petiscos.jpg' },
+  Porções: { emoji: '🍽️', label: 'Porções', image: '/menu/petiscos.jpg' },
+  Salgadinhos: { emoji: '🥟', label: 'Salgados', image: '/menu/petiscos.jpg' },
+  Molhos: { emoji: '🥫', label: 'Molhos', image: '/menu/combo.jpg' },
 };
 
 export default function PdvTab({ onStockChanged }) {
@@ -32,7 +32,7 @@ export default function PdvTab({ onStockChanged }) {
   const [sales, setSales] = useState([]);
   const [platform, setPlatform] = useState('Presencial');
   const [search, setSearch] = useState('');
-  const [catFilter, setCatFilter] = useState('Todas');
+  const [selectedCategory, setSelectedCategory] = useState(null);
   const [cart, setCart] = useState([]);
   const [customerName, setCustomerName] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('Pix');
@@ -96,19 +96,21 @@ export default function PdvTab({ onStockChanged }) {
       if (ib !== -1) return 1;
       return a.localeCompare(b);
     });
-    return [
-      { id: 'Todas', count: platformProducts.length },
-      ...sorted.map((c) => ({ id: c, count: counts.get(c) })),
-    ];
+    return sorted.map((c) => ({ id: c, count: counts.get(c) }));
   }, [platformProducts]);
 
+  const isSearching = search.trim().length > 0;
+  const showingItems = selectedCategory !== null || isSearching;
+
   const filteredProducts = useMemo(() => {
+    if (!showingItems) return [];
     return platformProducts.filter((p) => {
-      const matchCat = catFilter === 'Todas' || p.category === catFilter;
-      const matchSearch = p.name.toLowerCase().includes(search.toLowerCase());
-      return matchCat && matchSearch;
+      if (isSearching) {
+        return p.name.toLowerCase().includes(search.toLowerCase());
+      }
+      return p.category === selectedCategory;
     });
-  }, [platformProducts, catFilter, search]);
+  }, [platformProducts, selectedCategory, search, isSearching, showingItems]);
 
   function addToCart(product) {
     const price = getProductPriceForPlatform(product, platform);
@@ -172,6 +174,8 @@ export default function PdvTab({ onStockChanged }) {
       setCustomerName('');
       setDiscountValue('');
       setNote('');
+      setSelectedCategory(null);
+      setSearch('');
       setFeedback(`Venda (${platform}) registrada e estoque atualizado automaticamente!`);
       await loadAll();
       if (onStockChanged) onStockChanged();
@@ -195,13 +199,17 @@ export default function PdvTab({ onStockChanged }) {
     document.getElementById('pdv-cart')?.scrollIntoView({ behavior: 'smooth' });
   }
 
+  const activeCategoryMeta = selectedCategory
+    ? CATEGORY_META[selectedCategory] || { emoji: '🍽️', label: selectedCategory }
+    : null;
+
   return (
     <div>
       <div className="page-header">
         <div>
           <h1 className="page-title">PDV — Lançar Venda</h1>
           <p className="page-subtitle">
-            Escolha o canal e toque na categoria estilo totem para montar o pedido rapidamente.
+            Toque em uma categoria para abrir os itens disponíveis.
           </p>
         </div>
         <div className="header-actions">
@@ -259,27 +267,8 @@ export default function PdvTab({ onStockChanged }) {
       )}
 
       <div className="pdv-layout">
-        {/* Catalog estilo Totem */}
+        {/* Totem Area: Tela 1 (Apenas Categorias) ou Tela 2 (Itens da Categoria) */}
         <div className="card">
-          {/* Botões de Categoria Estilo Totem McDonald's */}
-          <div className="totem-categories">
-            {categories.map((c) => {
-              const meta = CATEGORY_META[c.id] || { emoji: '🍽️', label: c.id };
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  className={`totem-cat-btn ${catFilter === c.id ? 'active' : ''}`}
-                  onClick={() => setCatFilter(c.id)}
-                >
-                  <span className="totem-cat-emoji">{meta.emoji}</span>
-                  <span className="totem-cat-label">{meta.label}</span>
-                  <span className="totem-cat-count">{c.count}</span>
-                </button>
-              );
-            })}
-          </div>
-
           <div style={{ position: 'relative', marginBottom: '1rem' }}>
             <Search
               size={16}
@@ -288,38 +277,114 @@ export default function PdvTab({ onStockChanged }) {
             <input
               className="input"
               style={{ paddingLeft: '2rem' }}
-              placeholder="Buscar por nome..."
+              placeholder="Buscar item direto pelo nome..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
 
-          <div className="product-grid">
-            {filteredProducts.map((p) => {
-              const meta = CATEGORY_META[p.category] || { emoji: '🍽️', label: p.category };
-              return (
+          {!showingItems ? (
+            /* TELA 1: Apenas botões grandes de categoria estilo Totem */
+            <div className="totem-grid">
+              {categories.map((c) => {
+                const meta = CATEGORY_META[c.id] || {
+                  emoji: '🍽️',
+                  label: c.id,
+                  image: '/menu/combo.jpg',
+                };
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className="totem-card-big"
+                    onClick={() => setSelectedCategory(c.id)}
+                  >
+                    <div className="totem-card-img-wrap">
+                      <img src={meta.image} alt={meta.label} className="totem-card-img" />
+                    </div>
+                    <div className="totem-card-body">
+                      <span className="totem-card-title">
+                        {meta.emoji} {meta.label}
+                      </span>
+                      <span className="totem-card-sub">
+                        {c.count} {c.count === 1 ? 'opção' : 'opções'}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+              {categories.length === 0 && (
+                <p className="page-subtitle">
+                  Nenhum produto ativo para {platform}.
+                </p>
+              )}
+            </div>
+          ) : (
+            /* TELA 2: Botão Voltar + Lista de itens da categoria selecionada */
+            <div>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.75rem',
+                  marginBottom: '1rem',
+                  paddingBottom: '0.75rem',
+                  borderBottom: '1px solid var(--border)',
+                }}
+              >
                 <button
-                  key={p.id}
                   type="button"
-                  className="product-tile"
-                  onClick={() => addToCart(p)}
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    setSelectedCategory(null);
+                    setSearch('');
+                  }}
                 >
-                  <span className="product-tile-cat">
-                    {meta.emoji} {meta.label}
-                  </span>
-                  <span className="product-tile-name">{p.name}</span>
-                  <span className="product-tile-price">
-                    {formatBRL(getProductPriceForPlatform(p, platform))}
-                  </span>
+                  <ArrowLeft size={16} /> Voltar às Categorias
                 </button>
-              );
-            })}
-            {filteredProducts.length === 0 && (
-              <p className="page-subtitle">
-                Nenhum produto ativo nesta categoria para {platform}.
-              </p>
-            )}
-          </div>
+                <strong style={{ fontSize: '1.05rem' }}>
+                  {isSearching
+                    ? `Busca: "${search}"`
+                    : `${activeCategoryMeta?.emoji || ''} ${activeCategoryMeta?.label || selectedCategory}`}
+                </strong>
+              </div>
+
+              <div className="product-grid">
+                {filteredProducts.map((p) => {
+                  const inCart = cart.find((c) => c.product_id === p.id);
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className="product-tile-photo"
+                      onClick={() => addToCart(p)}
+                    >
+                      {inCart && (
+                        <span className="product-tile-qty-badge">{inCart.quantity}x</span>
+                      )}
+                      <div className="product-tile-img-wrap">
+                        {p.image_url ? (
+                          <img src={p.image_url} alt={p.name} className="product-tile-img" />
+                        ) : (
+                          <div className="product-tile-placeholder">🍔</div>
+                        )}
+                      </div>
+                      <div className="product-tile-info">
+                        <span className="product-tile-name">{p.name}</span>
+                        <span className="product-tile-price">
+                          {formatBRL(getProductPriceForPlatform(p, platform))}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+                {filteredProducts.length === 0 && (
+                  <p className="page-subtitle">Nenhum item encontrado.</p>
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Cart */}
@@ -341,7 +406,7 @@ export default function PdvTab({ onStockChanged }) {
 
           {cart.length === 0 ? (
             <p className="page-subtitle" style={{ padding: '1rem 0' }}>
-              Toque nos produtos ao lado para montar o pedido.
+              Escolha uma categoria ao lado e toque nos produtos para adicionar.
             </p>
           ) : (
             <div style={{ marginBottom: '1rem' }}>

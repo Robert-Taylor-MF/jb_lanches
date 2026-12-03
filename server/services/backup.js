@@ -133,10 +133,10 @@ function restoreBackupPayload(payload) {
     }
 
     const insProd = db.prepare(
-      'INSERT INTO products (id, name, category, sale_price, active, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+      'INSERT INTO products (id, name, category, sale_price, image_url, active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
     );
     for (const p of payload.products || []) {
-      insProd.run(p.id, p.name, p.category, p.sale_price, p.active ?? 1, p.created_at || new Date().toISOString());
+      insProd.run(p.id, p.name, p.category, p.sale_price, p.image_url || '', p.active ?? 1, p.created_at || new Date().toISOString());
     }
 
     const insPrice = db.prepare(

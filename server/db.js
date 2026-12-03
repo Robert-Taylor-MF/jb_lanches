@@ -40,6 +40,7 @@ db.exec(`
     name TEXT NOT NULL,
     category TEXT NOT NULL DEFAULT 'Hambúrgueres',
     sale_price REAL NOT NULL DEFAULT 0,
+    image_url TEXT NOT NULL DEFAULT '',
     active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
   );
@@ -105,6 +106,12 @@ db.exec(`
 const salesCols = db.prepare('PRAGMA table_info(sales)').all();
 if (!salesCols.some((c) => c.name === 'platform')) {
   db.exec("ALTER TABLE sales ADD COLUMN platform TEXT NOT NULL DEFAULT 'Presencial';");
+}
+
+// Migração segura: adiciona coluna image_url em products se ainda não existir
+const prodCols = db.prepare('PRAGMA table_info(products)').all();
+if (!prodCols.some((c) => c.name === 'image_url')) {
+  db.exec("ALTER TABLE products ADD COLUMN image_url TEXT NOT NULL DEFAULT '';");
 }
 
 function seedRealMenu() {
@@ -306,5 +313,32 @@ function seedRealMenu() {
 }
 
 seedRealMenu();
+
+function assignDefaultMenuImages() {
+  const imageByName = {
+    'Hambúrguer': '/menu/hamburguer.jpg',
+    'X-Egg': '/menu/x-egg.jpg',
+    'X-Calabresa': '/menu/x-egg.jpg',
+    'X-Bacon': '/menu/x-tudo.jpg',
+    'X-Tudo': '/menu/x-tudo.jpg',
+    'X-Duplo': '/menu/x-duplo.jpg',
+    'X-Triplo': '/menu/x-duplo.jpg',
+  };
+  const imageByCategory = {
+    Combos: '/menu/combo.jpg',
+    Petiscos: '/menu/petiscos.jpg',
+    Bebidas: '/menu/bebidas.jpg',
+    Hambúrgueres: '/menu/hamburguer.jpg',
+  };
+
+  const rows = db.prepare("SELECT id, name, category, image_url FROM products WHERE COALESCE(image_url, '') = ''").all();
+  const upd = db.prepare('UPDATE products SET image_url = ? WHERE id = ?');
+  for (const r of rows) {
+    const img = imageByName[r.name] || imageByCategory[r.category] || '';
+    if (img) upd.run(img, r.id);
+  }
+}
+
+assignDefaultMenuImages();
 
 module.exports = { db, dbPath };

@@ -1,8 +1,27 @@
 const express = require('express');
+const fs = require('node:fs');
+const path = require('node:path');
 const { db } = require('../db');
 
 const router = express.Router();
 const PLATFORMS = ['Presencial', '99', 'iFood'];
+const UPLOADS_DIR = path.join(__dirname, '..', '..', 'data', 'uploads');
+
+router.post('/upload-image', (req, res) => {
+  const { filename = 'produto.png', dataUrl = '' } = req.body || {};
+  const match = String(dataUrl).match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,(.+)$/i);
+  if (!match) {
+    return res.status(400).json({ error: 'Formato de imagem inválido. Envie PNG, JPG ou WEBP.' });
+  }
+  if (!fs.existsSync(UPLOADS_DIR)) {
+    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+  }
+  const ext = match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase();
+  const safeBase = path.basename(filename, path.extname(filename)).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32) || 'img';
+  const outName = `${Date.now()}-${safeBase}.${ext}`;
+  fs.writeFileSync(path.join(UPLOADS_DIR, outName), Buffer.from(match[2], 'base64'));
+  res.status(201).json({ url: `/uploads/${outName}` });
+});
 
 function getProductsWithRecipes() {
   const products = db.prepare('SELECT * FROM products ORDER BY active DESC, category ASC, name ASC').all();
@@ -60,7 +79,7 @@ router.get('/products', (_req, res) => {
 });
 
 router.post('/products', (req, res) => {
-  const { name, category = 'Hambúrgueres', sale_price = 0, active = 1, prices = null, recipe = [] } = req.body;
+  const { name, category = 'Hambúrgueres', sale_price = 0, image_url = '', active = 1, prices = null, recipe = [] } = req.body;
   if (!name || !String(name).trim()) {
     return res.status(400).json({ error: 'Nome do produto é obrigatório.' });
   }
@@ -70,8 +89,8 @@ router.post('/products', (req, res) => {
   db.exec('BEGIN');
   try {
     const result = db.prepare(
-      'INSERT INTO products (name, category, sale_price, active) VALUES (?, ?, ?, ?)'
-    ).run(String(name).trim(), category, basePrice, active ? 1 : 0);
+      'INSERT INTO products (name, category, sale_price, image_url, active) VALUES (?, ?, ?, ?, ?)'
+    ).run(String(name).trim(), category, basePrice, String(image_url || '').trim(), active ? 1 : 0);
     const productId = result.lastInsertRowid;
 
     const insPrice = db.prepare(
@@ -106,7 +125,7 @@ router.post('/products', (req, res) => {
 
 router.put('/products/:id', (req, res) => {
   const id = Number(req.params.id);
-  const { name, category, sale_price, active, prices, recipe } = req.body;
+  const { name, category, sale_price, image_url, active, prices, recipe } = req.body;
   const existing = db.prepare('SELECT * FROM products WHERE id = ?').get(id);
   if (!existing) return res.status(404).json({ error: 'Produto não encontrado.' });
 
@@ -117,11 +136,12 @@ router.put('/products/:id', (req, res) => {
   db.exec('BEGIN');
   try {
     db.prepare(
-      'UPDATE products SET name = ?, category = ?, sale_price = ?, active = ? WHERE id = ?'
+      'UPDATE products SET name = ?, category = ?, sale_price = ?, image_url = ?, active = ? WHERE id = ?'
     ).run(
       name !== undefined ? String(name).trim() : existing.name,
       category !== undefined ? category : existing.category,
       basePrice,
+      image_url !== undefined ? String(image_url || '').trim() : (existing.image_url || ''),
       active !== undefined ? (active ? 1 : 0) : existing.active,
       id
     );

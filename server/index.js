@@ -49,6 +49,11 @@ app.use('/api', expensesRoutes);
 app.use('/api', reportsRoutes);
 app.use('/api', backupRoutes);
 
+// Serve uploaded product images
+const uploadsDir = path.join(__dirname, '..', 'data', 'uploads');
+if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
+app.use('/uploads', express.static(uploadsDir));
+
 // Serve frontend in production
 const clientDist = path.join(__dirname, '..', 'client', 'dist');
 if (fs.existsSync(clientDist)) {
