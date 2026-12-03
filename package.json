@@ -4,6 +4,7 @@
   "description": "Sistema de Controle de Mercadoria, Estoque, Vendas e Financeiro - JB Combos & Lanches",
   "main": "server/index.js",
   "scripts": {
+    "postinstall": "npm --prefix client install --include=dev",
     "install:all": "npm install && npm --prefix client install",
     "dev:server": "node --watch server/index.js",
     "dev:client": "npm --prefix client run dev",
