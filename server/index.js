@@ -1,5 +1,6 @@
 const express = require('express');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { runAutoBackupIfNeeded } = require('./services/backup');
 
@@ -15,9 +16,29 @@ const PORT = process.env.PORT || 3001;
 
 app.use(express.json({ limit: '10mb' }));
 
+function getLocalUrls(port) {
+  const nets = os.networkInterfaces();
+  const urls = [];
+  for (const name of Object.keys(nets)) {
+    for (const net of nets[name] || []) {
+      if (net.family === 'IPv4' && !net.internal) {
+        urls.push(`http://${net.address}:${port}`);
+      }
+    }
+  }
+  return urls;
+}
+
 // Health check
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, service: 'JB Lanches API' });
+});
+
+app.get('/api/network-info', (_req, res) => {
+  res.json({
+    port: PORT,
+    urls: getLocalUrls(PORT),
+  });
 });
 
 // Modular API Routes
@@ -43,8 +64,12 @@ if (autoBackup.created) {
   console.log(`Backup automático diário criado: ${autoBackup.filename}`);
 }
 
-app.listen(PORT, () => {
+app.listen(PORT, '0.0.0.0', () => {
   console.log(`JB Lanches rodando em http://localhost:${PORT}`);
+  const lanUrls = getLocalUrls(PORT);
+  if (lanUrls.length > 0) {
+    console.log(`Acesso pelo celular (mesmo Wi-Fi): ${lanUrls.join(' ou ')}`);
+  }
   if (process.argv.includes('--open')) {
     const { exec } = require('node:child_process');
     exec(`start "" "http://localhost:${PORT}"`);

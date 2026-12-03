@@ -15,6 +15,18 @@ const PLATFORMS = [
   { id: 'iFood', label: 'iFood' },
 ];
 
+const CATEGORY_META = {
+  Todas: { emoji: '✨', label: 'Todos' },
+  Combos: { emoji: '🍟', label: 'Combos' },
+  Hambúrgueres: { emoji: '🍔', label: 'Lanches' },
+  Petiscos: { emoji: '🍗', label: 'Petiscos' },
+  Bebidas: { emoji: '🥤', label: 'Bebidas' },
+  'Batata Frita': { emoji: '🍟', label: 'Batatas' },
+  Porções: { emoji: '🍽️', label: 'Porções' },
+  Salgadinhos: { emoji: '🥟', label: 'Salgados' },
+  Molhos: { emoji: '🥫', label: 'Molhos' },
+};
+
 export default function PdvTab({ onStockChanged }) {
   const [products, setProducts] = useState([]);
   const [sales, setSales] = useState([]);
@@ -54,7 +66,6 @@ export default function PdvTab({ onStockChanged }) {
 
   function handlePlatformChange(newPlat) {
     setPlatform(newPlat);
-    // Atualiza preços no carrinho para refletir a plataforma escolhida
     setCart((prev) =>
       prev.map((item) => {
         const prod = products.find((p) => p.id === item.product_id);
@@ -72,8 +83,23 @@ export default function PdvTab({ onStockChanged }) {
   }, [products, platform]);
 
   const categories = useMemo(() => {
-    const cats = new Set(platformProducts.map((p) => p.category));
-    return ['Todas', ...Array.from(cats)];
+    const counts = new Map();
+    for (const p of platformProducts) {
+      counts.set(p.category, (counts.get(p.category) || 0) + 1);
+    }
+    const order = ['Combos', 'Hambúrgueres', 'Petiscos', 'Bebidas'];
+    const sorted = Array.from(counts.keys()).sort((a, b) => {
+      const ia = order.indexOf(a);
+      const ib = order.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a.localeCompare(b);
+    });
+    return [
+      { id: 'Todas', count: platformProducts.length },
+      ...sorted.map((c) => ({ id: c, count: counts.get(c) })),
+    ];
   }, [platformProducts]);
 
   const filteredProducts = useMemo(() => {
@@ -115,6 +141,7 @@ export default function PdvTab({ onStockChanged }) {
     );
   }
 
+  const cartQty = cart.reduce((acc, i) => acc + i.quantity, 0);
   const subtotal = cart.reduce((acc, i) => acc + i.unit_price * i.quantity, 0);
   const discNum = Math.max(0, Number(discountValue) || 0);
   const discountAmount =
@@ -164,13 +191,17 @@ export default function PdvTab({ onStockChanged }) {
     if (onStockChanged) onStockChanged();
   }
 
+  function scrollToCart() {
+    document.getElementById('pdv-cart')?.scrollIntoView({ behavior: 'smooth' });
+  }
+
   return (
     <div>
       <div className="page-header">
         <div>
           <h1 className="page-title">PDV — Lançar Venda</h1>
           <p className="page-subtitle">
-            Escolha a plataforma (Presencial/WhatsApp, 99Food ou iFood) para carregar os preços corretos.
+            Escolha o canal e toque na categoria estilo totem para montar o pedido rapidamente.
           </p>
         </div>
         <div className="header-actions">
@@ -178,7 +209,7 @@ export default function PdvTab({ onStockChanged }) {
             className="btn btn-secondary btn-sm"
             href={`/api/export/sales?from=${range.from}&to=${range.to}`}
           >
-            <Download size={16} /> Exportar Vendas do Mês
+            <Download size={16} /> Exportar Vendas
           </a>
         </div>
       </div>
@@ -192,10 +223,10 @@ export default function PdvTab({ onStockChanged }) {
           display: 'flex',
           flexWrap: 'wrap',
           alignItems: 'center',
-          gap: '0.6rem',
+          gap: '0.5rem',
         }}
       >
-        <strong style={{ marginRight: '0.35rem' }}>Canal da Venda:</strong>
+        <strong style={{ marginRight: '0.35rem', fontSize: '0.9rem' }}>Canal:</strong>
         {PLATFORMS.map((pl) => (
           <button
             key={pl.id}
@@ -228,61 +259,71 @@ export default function PdvTab({ onStockChanged }) {
       )}
 
       <div className="pdv-layout">
-        {/* Catalog */}
+        {/* Catalog estilo Totem */}
         <div className="card">
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.65rem', marginBottom: '1rem' }}>
-            <div style={{ position: 'relative', flex: '1 1 200px' }}>
-              <Search
-                size={16}
-                style={{ position: 'absolute', left: 10, top: 11, color: 'var(--text-muted)' }}
-              />
-              <input
-                className="input"
-                style={{ paddingLeft: '2rem' }}
-                placeholder="Buscar lanche, combo, porção..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </div>
-            <select
+          {/* Botões de Categoria Estilo Totem McDonald's */}
+          <div className="totem-categories">
+            {categories.map((c) => {
+              const meta = CATEGORY_META[c.id] || { emoji: '🍽️', label: c.id };
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  className={`totem-cat-btn ${catFilter === c.id ? 'active' : ''}`}
+                  onClick={() => setCatFilter(c.id)}
+                >
+                  <span className="totem-cat-emoji">{meta.emoji}</span>
+                  <span className="totem-cat-label">{meta.label}</span>
+                  <span className="totem-cat-count">{c.count}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div style={{ position: 'relative', marginBottom: '1rem' }}>
+            <Search
+              size={16}
+              style={{ position: 'absolute', left: 10, top: 11, color: 'var(--text-muted)' }}
+            />
+            <input
               className="input"
-              style={{ width: 'auto', minWidth: 150 }}
-              value={catFilter}
-              onChange={(e) => setCatFilter(e.target.value)}
-            >
-              {categories.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
+              style={{ paddingLeft: '2rem' }}
+              placeholder="Buscar por nome..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
           </div>
 
           <div className="product-grid">
-            {filteredProducts.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                className="product-tile"
-                onClick={() => addToCart(p)}
-              >
-                <span className="product-tile-cat">{p.category}</span>
-                <span className="product-tile-name">{p.name}</span>
-                <span className="product-tile-price">
-                  {formatBRL(getProductPriceForPlatform(p, platform))}
-                </span>
-              </button>
-            ))}
+            {filteredProducts.map((p) => {
+              const meta = CATEGORY_META[p.category] || { emoji: '🍽️', label: p.category };
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="product-tile"
+                  onClick={() => addToCart(p)}
+                >
+                  <span className="product-tile-cat">
+                    {meta.emoji} {meta.label}
+                  </span>
+                  <span className="product-tile-name">{p.name}</span>
+                  <span className="product-tile-price">
+                    {formatBRL(getProductPriceForPlatform(p, platform))}
+                  </span>
+                </button>
+              );
+            })}
             {filteredProducts.length === 0 && (
               <p className="page-subtitle">
-                Nenhum produto ativo para {platform}. Ative os itens na aba &ldquo;Produtos &amp; Ficha&rdquo;.
+                Nenhum produto ativo nesta categoria para {platform}.
               </p>
             )}
           </div>
         </div>
 
         {/* Cart */}
-        <form className="card cart-panel" onSubmit={handleFinishSale}>
+        <form id="pdv-cart" className="card cart-panel" onSubmit={handleFinishSale}>
           <div className="card-title">
             <span style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
               <ShoppingCart size={18} /> Pedido ({platform})
@@ -300,7 +341,7 @@ export default function PdvTab({ onStockChanged }) {
 
           {cart.length === 0 ? (
             <p className="page-subtitle" style={{ padding: '1rem 0' }}>
-              Selecione os itens ao lado para iniciar a venda.
+              Toque nos produtos ao lado para montar o pedido.
             </p>
           ) : (
             <div style={{ marginBottom: '1rem' }}>
@@ -450,7 +491,7 @@ export default function PdvTab({ onStockChanged }) {
           <button
             type="submit"
             className="btn btn-accent"
-            style={{ width: '100%', padding: '0.8rem' }}
+            style={{ width: '100%', padding: '0.85rem' }}
             disabled={cart.length === 0 || saving}
           >
             <CheckCircle2 size={18} />
@@ -458,6 +499,16 @@ export default function PdvTab({ onStockChanged }) {
           </button>
         </form>
       </div>
+
+      {/* Barra flutuante mobile quando há itens no carrinho */}
+      {cartQty > 0 && (
+        <button type="button" className="mobile-cart-fab" onClick={scrollToCart}>
+          <span>
+            🛒 {cartQty} {cartQty === 1 ? 'item' : 'itens'} • <strong>{formatBRL(total)}</strong>
+          </span>
+          <span className="mobile-cart-fab-cta">Ver Pedido</span>
+        </button>
+      )}
 
       {/* Recent Sales */}
       <div className="card" style={{ marginTop: '1.25rem' }}>
