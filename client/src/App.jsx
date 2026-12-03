@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   LayoutDashboard,
   ShoppingCart,
@@ -22,6 +22,7 @@ import MaterialsTab from './components/MaterialsTab';
 import ExpensesTab from './components/ExpensesTab';
 import ReportsTab from './components/ReportsTab';
 import BackupModal from './components/BackupModal';
+import { ToastContainer, ConfirmDialog } from './components/UiFeedback';
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Resumo & Lucro', shortLabel: 'Resumo', icon: LayoutDashboard },
@@ -41,12 +42,39 @@ export default function App() {
   const [copiedUrl, setCopiedUrl] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
 
+  const [toasts, setToasts] = useState([]);
+  const [confirmDialog, setConfirmDialog] = useState(null);
+  const confirmResolveRef = useRef(null);
+
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     return localStorage.getItem('jb_sidebar_collapsed') === 'true';
   });
   const [sidebarHovered, setSidebarHovered] = useState(false);
 
   const isVisuallyCollapsed = sidebarCollapsed && !sidebarHovered;
+
+  const notify = useCallback((message, type = 'success') => {
+    const id = Date.now() + Math.random();
+    setToasts((prev) => [...prev, { id, message, type }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3500);
+  }, []);
+
+  const askConfirm = useCallback((options) => {
+    return new Promise((resolve) => {
+      confirmResolveRef.current = resolve;
+      setConfirmDialog(options);
+    });
+  }, []);
+
+  function handleConfirmClose(result) {
+    setConfirmDialog(null);
+    if (confirmResolveRef.current) {
+      confirmResolveRef.current(result);
+      confirmResolveRef.current = null;
+    }
+  }
 
   function toggleSidebar() {
     setSidebarCollapsed((prev) => {
@@ -79,6 +107,7 @@ export default function App() {
   function copyLink(url) {
     navigator.clipboard?.writeText(url);
     setCopiedUrl(url);
+    notify('Link copiado!');
     setTimeout(() => setCopiedUrl(''), 2000);
   }
 
@@ -92,6 +121,12 @@ export default function App() {
 
   return (
     <div className="app-layout">
+      <ToastContainer
+        toasts={toasts}
+        onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
+      />
+      <ConfirmDialog dialog={confirmDialog} onClose={handleConfirmClose} />
+
       {/* Topbar Mobile */}
       <header className="mobile-topbar">
         <div className="brand-info">
@@ -191,11 +226,15 @@ export default function App() {
 
       <main className="main-content" key={refreshKey}>
         {tab === 'dashboard' && <DashboardTab onNavigate={setTab} />}
-        {tab === 'pdv' && <PdvTab onStockChanged={refreshLowStock} />}
+        {tab === 'pdv' && (
+          <PdvTab onStockChanged={refreshLowStock} notify={notify} askConfirm={askConfirm} />
+        )}
         {tab === 'reports' && <ReportsTab />}
-        {tab === 'products' && <ProductsTab />}
-        {tab === 'materials' && <MaterialsTab onStockChanged={refreshLowStock} />}
-        {tab === 'expenses' && <ExpensesTab />}
+        {tab === 'products' && <ProductsTab notify={notify} askConfirm={askConfirm} />}
+        {tab === 'materials' && (
+          <MaterialsTab onStockChanged={refreshLowStock} notify={notify} askConfirm={askConfirm} />
+        )}
+        {tab === 'expenses' && <ExpensesTab notify={notify} askConfirm={askConfirm} />}
       </main>
 
       {/* Bottom Navigation Bar Mobile */}
@@ -224,6 +263,8 @@ export default function App() {
         open={backupOpen}
         onClose={() => setBackupOpen(false)}
         onRestored={handleRestored}
+        notify={notify}
+        askConfirm={askConfirm}
       />
 
       {/* Modal Acesso pelo Celular na mesma rede Wi-Fi */}

@@ -55,6 +55,35 @@ router.get('/dashboard', (req, res) => {
     SELECT COALESCE(SUM(stock_qty * unit_cost), 0) AS value FROM materials
   `).get().value;
 
+  const dailySales = db.prepare(`
+    SELECT date(sale_date) AS day, COALESCE(SUM(total), 0) AS revenue
+    FROM sales
+    WHERE date(sale_date) BETWEEN date(?) AND date(?)
+    GROUP BY date(sale_date)
+    ORDER BY day ASC
+  `).all(from, to);
+
+  const dailyExpenses = db.prepare(`
+    SELECT date(expense_date) AS day, COALESCE(SUM(amount), 0) AS expense
+    FROM expenses
+    WHERE date(expense_date) BETWEEN date(?) AND date(?)
+    GROUP BY date(expense_date)
+    ORDER BY day ASC
+  `).all(from, to);
+
+  const dayMap = new Map();
+  for (const s of dailySales) {
+    dayMap.set(s.day, { day: s.day, revenue: Number(s.revenue.toFixed(2)), expense: 0 });
+  }
+  for (const e of dailyExpenses) {
+    const cur = dayMap.get(e.day) || { day: e.day, revenue: 0, expense: 0 };
+    cur.expense = Number(e.expense.toFixed(2));
+    dayMap.set(e.day, cur);
+  }
+  const dailySeries = Array.from(dayMap.values())
+    .sort((a, b) => a.day.localeCompare(b.day))
+    .slice(-14);
+
   const grossProfit = salesAgg.net_revenue - salesAgg.total_cmv;
   const netProfit = grossProfit - expensesAgg.operational_expenses;
   const profitMarginPercent = salesAgg.net_revenue > 0 ? (netProfit / salesAgg.net_revenue) * 100 : 0;
@@ -76,6 +105,7 @@ router.get('/dashboard', (req, res) => {
     lowStockMaterials,
     expensesByCategory,
     salesByPayment,
+    dailySeries,
   });
 });
 

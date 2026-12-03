@@ -16,7 +16,7 @@ function formatBytes(bytes) {
   return `${(bytes / 1024).toFixed(1)} KB`;
 }
 
-export default function BackupModal({ open, onClose, onRestored }) {
+export default function BackupModal({ open, onClose, onRestored, notify, askConfirm }) {
   const [backups, setBackups] = useState([]);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
@@ -47,13 +47,13 @@ export default function BackupModal({ open, onClose, onRestored }) {
   }
 
   async function handleRestoreSnapshot(filename) {
-    if (
-      !confirm(
-        `Restaurar o backup "${filename}"?\n\nPor segurança, o sistema salvará automaticamente um backup do estado atual antes de restaurar.`
-      )
-    ) {
-      return;
-    }
+    const ok = await askConfirm?.({
+      title: 'Restaurar backup',
+      message: `Restaurar o backup "${filename}"?\n\nPor segurança, o sistema salvará automaticamente um backup do estado atual antes de restaurar.`,
+      confirmLabel: 'Restaurar agora',
+      danger: true,
+    });
+    if (!ok) return;
     setLoading(true);
     try {
       const res = await api('/api/backups/restore', {
@@ -62,9 +62,10 @@ export default function BackupModal({ open, onClose, onRestored }) {
       });
       setBackups(res.backups || []);
       setMessage(res.message);
+      notify?.(res.message);
       if (onRestored) onRestored();
     } catch (err) {
-      alert(err.message);
+      notify?.(err.message, 'error');
     } finally {
       setLoading(false);
     }
@@ -73,11 +74,13 @@ export default function BackupModal({ open, onClose, onRestored }) {
   async function handleFileRestore(e) {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (
-      !confirm(
-        `Restaurar a partir do arquivo "${file.name}"?\n\nO sistema salvará um backup automático do estado atual antes de substituir os dados.`
-      )
-    ) {
+    const ok = await askConfirm?.({
+      title: 'Restaurar de arquivo',
+      message: `Restaurar a partir do arquivo "${file.name}"?\n\nO sistema salvará um backup automático do estado atual antes de substituir os dados.`,
+      confirmLabel: 'Restaurar arquivo',
+      danger: true,
+    });
+    if (!ok) {
       e.target.value = '';
       return;
     }
@@ -91,9 +94,10 @@ export default function BackupModal({ open, onClose, onRestored }) {
       });
       setBackups(res.backups || []);
       setMessage(res.message);
+      notify?.(res.message);
       if (onRestored) onRestored();
     } catch (err) {
-      alert('Erro ao restaurar arquivo: ' + err.message);
+      notify?.('Erro ao restaurar arquivo: ' + err.message, 'error');
     } finally {
       e.target.value = '';
       setLoading(false);

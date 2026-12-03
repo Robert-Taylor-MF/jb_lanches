@@ -8,19 +8,21 @@ import {
   Download,
   X,
   Package,
+  Search,
 } from 'lucide-react';
 import { api, formatBRL } from '../utils';
 
 const MATERIAL_CATEGORIES = ['Insumo', 'Embalagem', 'Bebida', 'Molho', 'Limpeza', 'Outro'];
 const UNITS = ['un', 'kg', 'g', 'L', 'ml', 'pct', 'porção', 'fatia'];
 
-export default function MaterialsTab({ onStockChanged }) {
+export default function MaterialsTab({ onStockChanged, notify, askConfirm }) {
   const [materials, setMaterials] = useState([]);
   const [movements, setMovements] = useState([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [moveModal, setMoveModal] = useState(null); // { material, type }
   const [editingId, setEditingId] = useState(null);
   const [onlyLowStock, setOnlyLowStock] = useState(false);
+  const [search, setSearch] = useState('');
 
   const [form, setForm] = useState({
     name: '',
@@ -104,6 +106,7 @@ export default function MaterialsTab({ onStockChanged }) {
       await api('/api/materials', { method: 'POST', body: JSON.stringify(payload) });
     }
     setModalOpen(false);
+    notify?.(editingId ? 'Material atualizado!' : 'Material cadastrado!');
     await loadAll();
   }
 
@@ -120,14 +123,27 @@ export default function MaterialsTab({ onStockChanged }) {
       }),
     });
     setMoveModal(null);
+    notify?.('Movimentação de estoque registrada!');
     await loadAll();
   }
 
   async function handleDelete(m) {
-    if (!confirm(`Excluir o material "${m.name}"?`)) return;
+    const ok = await askConfirm?.({
+      title: 'Excluir material',
+      message: `Tem certeza que deseja excluir "${m.name}" do estoque?`,
+      confirmLabel: 'Excluir',
+      danger: true,
+    });
+    if (!ok) return;
     await api(`/api/materials/${m.id}`, { method: 'DELETE' });
+    notify?.('Material removido.');
     await loadAll();
   }
+
+  const filteredMaterials = materials.filter((m) => {
+    if (onlyLowStock && !m.is_low_stock) return false;
+    return m.name.toLowerCase().includes(search.toLowerCase());
+  });
 
   return (
     <div>
@@ -139,6 +155,19 @@ export default function MaterialsTab({ onStockChanged }) {
           </p>
         </div>
         <div className="header-actions">
+          <div style={{ position: 'relative' }}>
+            <Search
+              size={15}
+              style={{ position: 'absolute', left: 10, top: 12, color: 'var(--text-muted)' }}
+            />
+            <input
+              className="input"
+              style={{ paddingLeft: '2rem', width: 190 }}
+              placeholder="Buscar material..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
           <button
             className={`btn btn-sm ${onlyLowStock ? 'btn-danger' : 'btn-secondary'}`}
             onClick={() => setOnlyLowStock(!onlyLowStock)}
@@ -170,7 +199,7 @@ export default function MaterialsTab({ onStockChanged }) {
               </tr>
             </thead>
             <tbody>
-              {(onlyLowStock ? materials.filter((m) => m.is_low_stock) : materials).map((m) => (
+              {filteredMaterials.map((m) => (
                 <tr key={m.id}>
                   <td>
                     <strong>{m.name}</strong>

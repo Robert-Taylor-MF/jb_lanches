@@ -6,6 +6,7 @@ import {
   Download,
   RotateCcw,
   ArrowLeft,
+  Copy,
 } from 'lucide-react';
 import { api, formatBRL, getMonthRange } from '../utils';
 
@@ -27,7 +28,7 @@ const CATEGORY_META = {
   Molhos: { emoji: '🥫', label: 'Molhos', image: '/menu/combo.jpg' },
 };
 
-export default function PdvTab({ onStockChanged }) {
+export default function PdvTab({ onStockChanged, notify, askConfirm }) {
   const [products, setProducts] = useState([]);
   const [sales, setSales] = useState([]);
   const [platform, setPlatform] = useState('Presencial');
@@ -36,11 +37,12 @@ export default function PdvTab({ onStockChanged }) {
   const [cart, setCart] = useState([]);
   const [customerName, setCustomerName] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('Pix');
+  const [amountPaid, setAmountPaid] = useState('');
   const [discountType, setDiscountType] = useState('fixed');
   const [discountValue, setDiscountValue] = useState('');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState('');
+  const [lastSale, setLastSale] = useState(null);
   const [customers, setCustomers] = useState([]);
 
   const range = getMonthRange();
@@ -151,14 +153,15 @@ export default function PdvTab({ onStockChanged }) {
       ? subtotal * (Math.min(100, discNum) / 100)
       : Math.min(subtotal, discNum);
   const total = Math.max(0, subtotal - discountAmount);
+  const paidNum = Number(amountPaid) || 0;
+  const changeAmount = paidNum - total;
 
   async function handleFinishSale(e) {
     e.preventDefault();
     if (cart.length === 0) return;
     setSaving(true);
-    setFeedback('');
     try {
-      await api('/api/sales', {
+      const created = await api('/api/sales', {
         method: 'POST',
         body: JSON.stringify({
           items: cart,
@@ -170,27 +173,51 @@ export default function PdvTab({ onStockChanged }) {
           note,
         }),
       });
+      setLastSale(created);
       setCart([]);
       setCustomerName('');
+      setAmountPaid('');
       setDiscountValue('');
       setNote('');
       setSelectedCategory(null);
       setSearch('');
-      setFeedback(`Venda (${platform}) registrada e estoque atualizado automaticamente!`);
+      notify?.(`Venda #${created.id} (${platform}) registrada!`);
       await loadAll();
       if (onStockChanged) onStockChanged();
     } catch (err) {
-      alert(err.message);
+      notify?.(err.message, 'error');
     } finally {
       setSaving(false);
     }
   }
 
+  function copyWhatsAppSummary(sale) {
+    const lines = [
+      `*JB Combos & Lanches* 🍔`,
+      `Pedido #${sale.id} (${sale.platform || 'Presencial'})`,
+      sale.customer_name ? `Cliente: ${sale.customer_name}` : null,
+      ``,
+      `*Itens:*`,
+      ...(sale.items || []).map((i) => `• ${i.quantity}x ${i.product_name} — ${formatBRL(i.total_price)}`),
+      sale.discount_amount > 0 ? `\nDesconto: -${formatBRL(sale.discount_amount)}` : null,
+      `*Total: ${formatBRL(sale.total)}*`,
+      `Pagamento: ${sale.payment_method}`,
+      sale.note ? `Obs: ${sale.note}` : null,
+    ].filter((l) => l !== null);
+    navigator.clipboard?.writeText(lines.join('\n'));
+    notify?.('Resumo copiado para colar no WhatsApp!');
+  }
+
   async function handleCancelSale(saleId) {
-    if (!confirm(`Deseja estornar a venda #${saleId}? Os materiais da ficha técnica voltarão para o estoque.`)) {
-      return;
-    }
+    const ok = await askConfirm?.({
+      title: 'Estornar venda',
+      message: `Deseja estornar a venda #${saleId}?\nOs materiais da ficha técnica voltarão para o estoque.`,
+      confirmLabel: 'Estornar venda',
+      danger: true,
+    });
+    if (!ok) return;
     await api(`/api/sales/${saleId}`, { method: 'DELETE' });
+    notify?.(`Venda #${saleId} estornada e estoque restaurado.`);
     await loadAll();
     if (onStockChanged) onStockChanged();
   }
@@ -247,7 +274,7 @@ export default function PdvTab({ onStockChanged }) {
         ))}
       </div>
 
-      {feedback && (
+      {lastSale && (
         <div
           className="card"
           style={{
@@ -256,13 +283,24 @@ export default function PdvTab({ onStockChanged }) {
             borderColor: '#86efac',
             color: 'var(--success)',
             display: 'flex',
+            flexWrap: 'wrap',
             alignItems: 'center',
-            gap: '0.5rem',
+            justifyContent: 'space-between',
+            gap: '0.6rem',
             fontWeight: 600,
           }}
         >
-          <CheckCircle2 size={18} />
-          {feedback}
+          <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <CheckCircle2 size={18} />
+            Venda #{lastSale.id} finalizada ({formatBRL(lastSale.total)})! Estoque atualizado.
+          </span>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => copyWhatsAppSummary(lastSale)}
+          >
+            <Copy size={14} /> Copiar Resumo p/ WhatsApp
+          </button>
         </div>
       )}
 
@@ -357,7 +395,7 @@ export default function PdvTab({ onStockChanged }) {
                     <button
                       key={p.id}
                       type="button"
-                      className="product-tile-photo"
+                      className={`product-tile-photo ${inCart ? 'in-cart' : ''}`}
                       onClick={() => addToCart(p)}
                     >
                       {inCart && (
@@ -510,6 +548,44 @@ export default function PdvTab({ onStockChanged }) {
               onChange={(e) => setNote(e.target.value)}
             />
           </div>
+
+          {paymentMethod === 'Dinheiro' && cart.length > 0 && (
+            <div
+              style={{
+                background: '#fffbeb',
+                border: '1px solid #fde68a',
+                borderRadius: 10,
+                padding: '0.7rem 0.85rem',
+                marginBottom: '0.85rem',
+              }}
+            >
+              <div className="form-group" style={{ marginBottom: '0.4rem' }}>
+                <label>Valor recebido em dinheiro (R$)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  className="input"
+                  placeholder={total.toFixed(2)}
+                  value={amountPaid}
+                  onChange={(e) => setAmountPaid(e.target.value)}
+                />
+              </div>
+              {amountPaid !== '' && (
+                <div
+                  style={{
+                    fontWeight: 700,
+                    fontSize: '0.92rem',
+                    color: changeAmount >= 0 ? 'var(--success)' : 'var(--danger)',
+                  }}
+                >
+                  {changeAmount >= 0
+                    ? `Troco a devolver: ${formatBRL(changeAmount)}`
+                    : `Falta: ${formatBRL(Math.abs(changeAmount))}`}
+                </div>
+              )}
+            </div>
+          )}
 
           <div
             style={{

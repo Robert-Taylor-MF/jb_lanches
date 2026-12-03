@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Pencil, Trash2, X, UtensilsCrossed, Upload } from 'lucide-react';
+import { Plus, Pencil, Trash2, X, UtensilsCrossed, Upload, Search } from 'lucide-react';
 import { api, formatBRL } from '../utils';
 
 const PRODUCT_CATEGORIES = [
@@ -28,11 +28,12 @@ function defaultPrices() {
   };
 }
 
-export default function ProductsTab() {
+export default function ProductsTab({ notify, askConfirm }) {
   const [products, setProducts] = useState([]);
   const [materials, setMaterials] = useState([]);
   const [platformTab, setPlatformTab] = useState('Presencial');
   const [catFilter, setCatFilter] = useState('Todas');
+  const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
 
@@ -115,7 +116,7 @@ export default function ProductsTab() {
       });
       setForm((prev) => ({ ...prev, image_url: res.url }));
     } catch (err) {
-      alert(err.message);
+      notify?.(err.message, 'error');
     } finally {
       setUploadingImg(false);
       e.target.value = '';
@@ -199,18 +200,27 @@ export default function ProductsTab() {
       });
     }
     setModalOpen(false);
+    notify?.(editingId ? 'Produto atualizado!' : 'Produto cadastrado!');
     await loadAll();
   }
 
   async function handleDelete(p) {
-    if (!confirm(`Remover o produto "${p.name}"?`)) return;
+    const ok = await askConfirm?.({
+      title: 'Remover produto',
+      message: `Tem certeza que deseja remover "${p.name}"?`,
+      confirmLabel: 'Remover',
+      danger: true,
+    });
+    if (!ok) return;
     await api(`/api/products/${p.id}`, { method: 'DELETE' });
+    notify?.('Produto removido.');
     await loadAll();
   }
 
   const visibleProducts = products.filter((p) => {
     const matchCat = catFilter === 'Todas' || p.category === catFilter;
-    if (!matchCat) return false;
+    const matchSearch = p.name.toLowerCase().includes(search.toLowerCase());
+    if (!matchCat || !matchSearch) return false;
     if (platformTab === 'Todas') return true;
     return p.prices?.[platformTab]?.active;
   });
@@ -262,18 +272,33 @@ export default function ProductsTab() {
           </button>
         </div>
 
-        <select
-          className="input"
-          style={{ width: 'auto', minWidth: 160 }}
-          value={catFilter}
-          onChange={(e) => setCatFilter(e.target.value)}
-        >
-          {categoriesInList.map((c) => (
-            <option key={c} value={c}>
-              Categoria: {c}
-            </option>
-          ))}
-        </select>
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          <div style={{ position: 'relative' }}>
+            <Search
+              size={15}
+              style={{ position: 'absolute', left: 10, top: 12, color: 'var(--text-muted)' }}
+            />
+            <input
+              className="input"
+              style={{ paddingLeft: '2rem', width: 190 }}
+              placeholder="Buscar produto..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <select
+            className="input"
+            style={{ width: 'auto', minWidth: 160 }}
+            value={catFilter}
+            onChange={(e) => setCatFilter(e.target.value)}
+          >
+            {categoriesInList.map((c) => (
+              <option key={c} value={c}>
+                Categoria: {c}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       <div className="card">

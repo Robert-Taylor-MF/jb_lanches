@@ -6,8 +6,110 @@ import {
   ShoppingBag,
   Package,
   Utensils,
+  PlusCircle,
+  Receipt,
+  ShoppingCart,
 } from 'lucide-react';
 import { api, formatBRL, getMonthRange, getTodayStr } from '../utils';
+
+function DailyBarChart({ series }) {
+  if (!series || series.length === 0) {
+    return (
+      <div className="card" style={{ marginBottom: '1.25rem' }}>
+        <div className="card-title">
+          <span>Ritmo Diário (Vendas × Gastos)</span>
+        </div>
+        <p className="page-subtitle">
+          Lance vendas ou gastos neste período para visualizar a evolução diária aqui.
+        </p>
+      </div>
+    );
+  }
+
+  const maxVal = Math.max(...series.flatMap((d) => [d.revenue, d.expense]), 10);
+  const barGroupWidth = 46;
+  const chartHeight = 150;
+  const svgWidth = Math.max(series.length * barGroupWidth + 24, 320);
+
+  return (
+    <div className="card" style={{ marginBottom: '1.25rem' }}>
+      <div className="card-title" style={{ flexWrap: 'wrap' }}>
+        <span>Ritmo Diário (Vendas × Gastos)</span>
+        <div className="chart-legend">
+          <span>
+            <span className="legend-dot" style={{ background: 'var(--brand-orange)' }} />
+            Vendas
+          </span>
+          <span>
+            <span className="legend-dot" style={{ background: 'var(--brand-red)' }} />
+            Gastos
+          </span>
+        </div>
+      </div>
+
+      <div style={{ overflowX: 'auto' }}>
+        <svg
+          width="100%"
+          height={chartHeight + 34}
+          viewBox={`0 0 ${svgWidth} ${chartHeight + 34}`}
+          preserveAspectRatio="xMinYMid meet"
+        >
+          {/* Linha base */}
+          <line
+            x1="8"
+            y1={chartHeight}
+            x2={svgWidth - 8}
+            y2={chartHeight}
+            stroke="var(--border)"
+            strokeWidth="1.5"
+          />
+
+          {series.map((d, i) => {
+            const xBase = 16 + i * barGroupWidth;
+            const revH = Math.max(d.revenue > 0 ? 4 : 0, (d.revenue / maxVal) * (chartHeight - 16));
+            const expH = Math.max(d.expense > 0 ? 4 : 0, (d.expense / maxVal) * (chartHeight - 16));
+            const label = d.day.slice(8, 10) + '/' + d.day.slice(5, 7);
+
+            return (
+              <g key={d.day}>
+                <rect
+                  x={xBase}
+                  y={chartHeight - revH}
+                  width="14"
+                  height={revH}
+                  rx="3"
+                  fill="var(--brand-orange)"
+                >
+                  <title>{`${label} — Vendas: ${formatBRL(d.revenue)}`}</title>
+                </rect>
+                <rect
+                  x={xBase + 17}
+                  y={chartHeight - expH}
+                  width="14"
+                  height={expH}
+                  rx="3"
+                  fill="var(--brand-red)"
+                >
+                  <title>{`${label} — Gastos: ${formatBRL(d.expense)}`}</title>
+                </rect>
+                <text
+                  x={xBase + 15}
+                  y={chartHeight + 18}
+                  textAnchor="middle"
+                  fontSize="10.5"
+                  fontWeight="600"
+                  fill="var(--text-muted)"
+                >
+                  {label}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+    </div>
+  );
+}
 
 export default function DashboardTab({ onNavigate }) {
   const [range, setRange] = useState(getMonthRange);
@@ -80,12 +182,27 @@ export default function DashboardTab({ onNavigate }) {
         </div>
       </div>
 
-      {/* 4 KPIs Minimalistas e Fáceis de Entender */}
+      {/* Ações Rápidas */}
+      <div className="quick-actions">
+        <button className="btn btn-accent btn-sm" onClick={() => onNavigate('pdv')}>
+          <ShoppingCart size={16} /> + Nova Venda (PDV)
+        </button>
+        <button className="btn btn-secondary btn-sm" onClick={() => onNavigate('expenses')}>
+          <Receipt size={16} /> + Lançar Gasto
+        </button>
+        <button className="btn btn-secondary btn-sm" onClick={() => onNavigate('materials')}>
+          <PlusCircle size={16} /> + Repor Estoque
+        </button>
+      </div>
+
+      {/* 4 KPIs Minimalistas com ícones em badges */}
       <div className="kpi-grid">
         <div className="kpi-card highlight-orange">
           <div className="kpi-label">
             <span>Entrou (Vendas)</span>
-            <ShoppingBag size={16} />
+            <span className="kpi-icon-badge orange">
+              <ShoppingBag size={16} />
+            </span>
           </div>
           <div className="kpi-value">{formatBRL(data.netRevenue)}</div>
           <div className="kpi-hint">
@@ -97,7 +214,9 @@ export default function DashboardTab({ onNavigate }) {
         <div className="kpi-card">
           <div className="kpi-label">
             <span>Custo dos Ingredientes</span>
-            <Utensils size={16} />
+            <span className="kpi-icon-badge brown">
+              <Utensils size={16} />
+            </span>
           </div>
           <div className="kpi-value">{formatBRL(data.totalCmv)}</div>
           <div className="kpi-hint">Gasto com insumos dos lanches vendidos</div>
@@ -106,7 +225,9 @@ export default function DashboardTab({ onNavigate }) {
         <div className="kpi-card highlight-red">
           <div className="kpi-label">
             <span>Gastos da Loja</span>
-            <TrendingDown size={16} />
+            <span className="kpi-icon-badge red">
+              <TrendingDown size={16} />
+            </span>
           </div>
           <div className="kpi-value negative">{formatBRL(data.operationalExpenses)}</div>
           <div className="kpi-hint">
@@ -118,7 +239,9 @@ export default function DashboardTab({ onNavigate }) {
         <div className={`kpi-card ${data.netProfit >= 0 ? 'highlight-green' : 'highlight-red'}`}>
           <div className="kpi-label">
             <span>Seu Lucro Líquido</span>
-            <TrendingUp size={16} />
+            <span className={`kpi-icon-badge ${data.netProfit >= 0 ? 'green' : 'red'}`}>
+              <TrendingUp size={16} />
+            </span>
           </div>
           <div className={`kpi-value ${data.netProfit >= 0 ? 'positive' : 'negative'}`}>
             {formatBRL(data.netProfit)}
@@ -158,6 +281,9 @@ export default function DashboardTab({ onNavigate }) {
           </div>
         </div>
       )}
+
+      {/* Gráfico Diário Vendas x Gastos */}
+      <DailyBarChart series={data.dailySeries} />
 
       {/* Visão rápida de Gastos e Pagamentos */}
       <div className="grid-2">

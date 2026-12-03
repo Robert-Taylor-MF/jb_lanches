@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Pencil, Trash2, Download, X, Receipt } from 'lucide-react';
+import { Plus, Pencil, Trash2, Download, X, Receipt, Search } from 'lucide-react';
 import { api, formatBRL, getMonthRange, getTodayStr } from '../utils';
 
 const EXPENSE_CATEGORIES = [
@@ -15,9 +15,11 @@ const EXPENSE_CATEGORIES = [
 
 const EXPENSE_TYPES = ['Fixo', 'Diária/Mensalidade', 'Variável'];
 
-export default function ExpensesTab() {
+export default function ExpensesTab({ notify, askConfirm }) {
   const [range, setRange] = useState(getMonthRange);
   const [expenses, setExpenses] = useState([]);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
 
@@ -81,16 +83,34 @@ export default function ExpensesTab() {
       await api('/api/expenses', { method: 'POST', body: JSON.stringify(payload) });
     }
     setModalOpen(false);
+    notify?.(editingId ? 'Gasto atualizado!' : 'Gasto registrado!');
     await loadExpenses();
   }
 
   async function handleDelete(exp) {
-    if (!confirm(`Remover o gasto "${exp.description}"?`)) return;
+    const ok = await askConfirm?.({
+      title: 'Remover gasto',
+      message: `Deseja remover o gasto "${exp.description}"?`,
+      confirmLabel: 'Remover',
+      danger: true,
+    });
+    if (!ok) return;
     await api(`/api/expenses/${exp.id}`, { method: 'DELETE' });
+    notify?.('Gasto removido.');
     await loadExpenses();
   }
 
-  const totalPeriod = expenses.reduce((acc, e) => acc + e.amount, 0);
+  const filteredExpenses = expenses.filter((e) => {
+    const matchSearch =
+      e.description.toLowerCase().includes(search.toLowerCase()) ||
+      e.category.toLowerCase().includes(search.toLowerCase());
+    if (!matchSearch) return false;
+    if (statusFilter === 'paid') return Boolean(e.paid);
+    if (statusFilter === 'pending') return !e.paid;
+    return true;
+  });
+
+  const totalPeriod = filteredExpenses.reduce((acc, e) => acc + e.amount, 0);
 
   return (
     <div>
@@ -134,7 +154,54 @@ export default function ExpensesTab() {
         <div className="kpi-card highlight-red">
           <div className="kpi-label">Total de Gastos no Período</div>
           <div className="kpi-value negative">{formatBRL(totalPeriod)}</div>
-          <div className="kpi-hint">{expenses.length} lançamento(s)</div>
+          <div className="kpi-hint">{filteredExpenses.length} lançamento(s)</div>
+        </div>
+      </div>
+
+      <div
+        className="card"
+        style={{
+          marginBottom: '1rem',
+          padding: '0.75rem 1rem',
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '0.65rem',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+      >
+        <div style={{ position: 'relative', flex: '1 1 220px' }}>
+          <Search
+            size={15}
+            style={{ position: 'absolute', left: 10, top: 12, color: 'var(--text-muted)' }}
+          />
+          <input
+            className="input"
+            style={{ paddingLeft: '2rem' }}
+            placeholder="Buscar gasto ou categoria..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        <div style={{ display: 'flex', gap: '0.4rem' }}>
+          <button
+            className={`btn btn-sm ${statusFilter === 'all' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setStatusFilter('all')}
+          >
+            Todos
+          </button>
+          <button
+            className={`btn btn-sm ${statusFilter === 'paid' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setStatusFilter('paid')}
+          >
+            Pagos
+          </button>
+          <button
+            className={`btn btn-sm ${statusFilter === 'pending' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setStatusFilter('pending')}
+          >
+            Pendentes
+          </button>
         </div>
       </div>
 
@@ -153,7 +220,7 @@ export default function ExpensesTab() {
               </tr>
             </thead>
             <tbody>
-              {expenses.map((exp) => (
+              {filteredExpenses.map((exp) => (
                 <tr key={exp.id}>
                   <td>{exp.expense_date}</td>
                   <td>
@@ -188,10 +255,10 @@ export default function ExpensesTab() {
                   </td>
                 </tr>
               ))}
-              {expenses.length === 0 && (
+              {filteredExpenses.length === 0 && (
                 <tr>
                   <td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-                    Nenhum gasto registrado neste período.
+                    Nenhum gasto encontrado neste filtro.
                   </td>
                 </tr>
               )}
